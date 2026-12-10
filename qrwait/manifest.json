@@ -1,0 +1,19 @@
+{
+  "name": "Qding 대기",
+  "short_name": "Qding 대기",
+  "description": "Qding 대기 접수와 현황",
+  "lang": "ko",
+  "start_url": "./wait.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f6fb",
+  "theme_color": "#3f51b5",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

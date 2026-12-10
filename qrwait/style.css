@@ -1,0 +1,106 @@
+/* Qding PWA 공통 스타일 (스마트폰 세로 기준) */
+:root {
+  --primary: #3f51b5;
+  --on-primary: #fff;
+  --bg: #f5f6fb;
+  --card: #fff;
+  --text: #1c1b1f;
+  --muted: #6b6b76;
+  --error: #c62828;
+  --called: #ff9800;
+  --radius: 16px;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo',
+    'Malgun Gothic', 'Noto Sans KR', sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+[hidden] { display: none !important; }
+
+.page {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 24px 20px 40px;
+}
+
+.brand {
+  font-size: 40px;
+  font-weight: 900;
+  color: var(--primary);
+  text-align: center;
+  margin: 8px 0 4px;
+}
+
+.subtitle {
+  text-align: center;
+  color: var(--muted);
+  margin: 0 0 24px;
+}
+
+.card {
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+label {
+  display: block;
+  font-size: 14px;
+  color: var(--muted);
+  margin: 16px 0 6px;
+}
+
+input, textarea {
+  width: 100%;
+  font: inherit;
+  font-size: 16px; /* iOS 확대 방지 */
+  padding: 12px;
+  border: 1px solid #d0d0d8;
+  border-radius: 10px;
+  background: #fff;
+}
+
+textarea { resize: vertical; min-height: 72px; }
+
+button {
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  width: 100%;
+  margin-top: 20px;
+  padding: 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--primary);
+  color: var(--on-primary);
+  cursor: pointer;
+}
+
+button:disabled { opacity: 0.5; cursor: default; }
+
+button.secondary {
+  background: transparent;
+  color: var(--primary);
+  border: 1px solid var(--primary);
+}
+
+.message {
+  margin: 16px 0 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #eef0fb;
+  text-align: center;
+}
+
+.message.error { background: #fdecea; color: var(--error); }
+
+.hint { font-size: 13px; color: var(--muted); margin-top: 6px; }

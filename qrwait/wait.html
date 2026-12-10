@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#3f51b5">
+  <title>Qding 대기 접수</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icon.svg">
+  <link rel="stylesheet" href="./style.css">
+  <style>
+    .ticket { text-align: center; }
+    .ticket .store { color: var(--muted); margin: 0; }
+    .ticket .number { font-size: 88px; font-weight: 900; line-height: 1.1; margin: 8px 0; }
+    .ticket .number small { font-size: 32px; font-weight: 700; }
+    .ticket .status { font-size: 22px; font-weight: 800; margin: 0; }
+    .ticket .detail { font-size: 18px; margin: 12px 0 0; }
+    .ticket .times { font-size: 14px; color: var(--muted); margin: 16px 0 0; }
+    body.is-called { background: #fff3e0; }
+    body.is-called .ticket { border: 3px solid var(--called); }
+    body.is-called .ticket .status { color: var(--called); }
+    body.is-ended .ticket .number { color: var(--muted); }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <h1 class="brand">Q</h1>
+    <p class="subtitle" id="subtitle">대기 접수</p>
+
+    <!-- 접수 폼 -->
+    <section class="card" id="form-view" hidden>
+      <form id="take-form">
+        <label for="phone">전화번호 (선택)</label>
+        <input id="phone" name="phone" type="tel" inputmode="tel"
+               autocomplete="tel" maxlength="20" placeholder="010-1234-5678">
+        <label for="memo">요청사항 (선택)</label>
+        <textarea id="memo" name="memo" maxlength="200"
+                  placeholder="예: 유아 의자 필요해요"></textarea>
+        <button type="submit" id="take-button">대기 접수</button>
+      </form>
+    </section>
+
+    <!-- 내 대기표 -->
+    <section class="card ticket" id="ticket-view" hidden>
+      <p class="store" id="store-name"></p>
+      <p class="number"><span id="queue-number">-</span><small>번</small></p>
+      <p class="status" id="status-text"></p>
+      <p class="detail" id="detail-text"></p>
+      <p class="times" id="times-text"></p>
+      <button type="button" class="secondary" id="new-ticket-button" hidden>새로 접수하기</button>
+    </section>
+
+    <p class="message" id="message" hidden></p>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./config.js"></script>
+  <script src="./common.js"></script>
+  <script>
+    (function () {
+      const el = (id) => document.getElementById(id);
+      const formView = el('form-view');
+      const ticketView = el('ticket-view');
+      const takeForm = el('take-form');
+      const takeButton = el('take-button');
+      const newTicketButton = el('new-ticket-button');
+      const message = el('message');
+
+      let poller = null;
+      let lastStatus = null;
+
+      function setMessage(text, isError = false) {
+        message.hidden = !text;
+        message.textContent = text || '';
+        message.classList.toggle('error', isError);
+      }
+
+      function stopPolling() {
+        if (poller) poller.stop();
+        poller = null;
+      }
+
+      if (!Qding.configured) {
+        setMessage('설정이 완료되지 않았어요. (config.js)', true);
+        return;
+      }
+
+      const storeId = Qding.getStoreId('qrwait_last_store');
+      if (!storeId) {
+        setMessage('가게 정보가 없어요. 매장의 QR 코드를 다시 찍어 주세요.', true);
+        return;
+      }
+
+      // 가게별로 내 대기표 id 보관
+      const ticketKey = 'qrwait_ticket_' + storeId;
+
+      function showForm(text, isError = false) {
+        stopPolling();
+        lastStatus = null;
+        document.body.classList.remove('is-called', 'is-ended');
+        ticketView.hidden = true;
+        formView.hidden = false;
+        setMessage(text, isError);
+      }
+
+      function showTicket(ticketId) {
+        formView.hidden = true;
+        ticketView.hidden = false;
+        newTicketButton.hidden = true;
+        setMessage('');
+        stopPolling();
+        poller = Qding.startPolling(() => loadStatus(ticketId));
+      }
+
+      async function loadStatus(ticketId) {
+        let status;
+        try {
+          status = await Qding.rpcSingle('qrwait_my_status', { p_ticket_id: ticketId });
+        } catch (error) {
+          setMessage(Qding.errorMessage(error) + ' 잠시 후 자동으로 다시 확인해요.', true);
+          return;
+        }
+
+        // 오너가 삭제한 경우
+        if (!status) {
+          localStorage.removeItem(ticketKey);
+          showForm('대기표를 찾을 수 없어요. 다시 접수해 주세요.');
+          return;
+        }
+
+        setMessage('');
+        render(status);
+      }
+
+      function render(s) {
+        const ended = s.is_expired || s.status === 'done' || s.status === 'canceled';
+        const called = !ended && s.status === 'called';
+
+        el('subtitle').textContent = '내 대기표';
+        el('store-name').textContent = s.store_name || '';
+        el('queue-number').textContent = s.queue_number;
+
+        let statusText;
+        let detailText = '';
+        if (s.is_expired) {
+          statusText = '사용할 수 없는 대기표예요';
+          detailText = '시간이 지나 만료됐어요.';
+        } else if (s.status === 'waiting') {
+          statusText = '대기 중';
+          detailText = s.ahead_count > 0
+            ? '내 앞에 ' + s.ahead_count + '팀이 있어요.'
+            : '곧 순서가 돼요.';
+        } else if (s.status === 'called') {
+          statusText = '호출됐어요!';
+          detailText = '매장으로 와 주세요.';
+        } else if (s.status === 'done') {
+          statusText = '입장 완료';
+          detailText = '이용해 주셔서 감사해요.';
+        } else {
+          statusText = '취소된 대기표예요';
+        }
+        el('status-text').textContent = statusText;
+        el('detail-text').textContent = detailText;
+
+        const times = ['접수 ' + Qding.formatTime(s.created_at)];
+        if (s.called_at) times.push('호출 ' + Qding.formatTime(s.called_at));
+        el('times-text').textContent = times.join(' · ');
+
+        document.body.classList.toggle('is-called', called);
+        document.body.classList.toggle('is-ended', ended);
+
+        // 대기 → 호출로 바뀌는 순간 진동
+        if (called && lastStatus === 'waiting' && navigator.vibrate) {
+          navigator.vibrate([300, 150, 300]);
+        }
+        lastStatus = s.status;
+
+        // 끝난 대기표는 더 갱신할 필요 없음
+        if (ended) {
+          stopPolling();
+          newTicketButton.hidden = false;
+        }
+      }
+
+      takeForm.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        takeButton.disabled = true;
+        setMessage('');
+        try {
+          const ticket = await Qding.rpcSingle('qrwait_take_ticket', {
+            p_store_id: storeId,
+            p_phone: el('phone').value.trim() || null,
+            p_memo: el('memo').value.trim() || null,
+          });
+          localStorage.setItem(ticketKey, ticket.ticket_id);
+          takeForm.reset();
+          showTicket(ticket.ticket_id);
+        } catch (error) {
+          setMessage(Qding.errorMessage(error), true);
+        } finally {
+          takeButton.disabled = false;
+        }
+      });
+
+      newTicketButton.addEventListener('click', () => {
+        localStorage.removeItem(ticketKey);
+        showForm('');
+      });
+
+      const savedTicketId = localStorage.getItem(ticketKey);
+      if (savedTicketId) {
+        showTicket(savedTicketId);
+      } else {
+        showForm('');
+      }
+
+      Qding.registerServiceWorker();
+    })();
+  </script>
+</body>
+</html>
