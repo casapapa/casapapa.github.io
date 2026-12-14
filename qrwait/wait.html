@@ -5,7 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#03c75a">
   <title>Qding 대기 접수</title>
-  <link rel="manifest" href="./manifest.json">
+  <link rel="manifest" href="./manifest.json" id="manifest-link">
+  <meta name="apple-mobile-web-app-title" content="Qding 대기" id="apple-title">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon.svg">
   <link rel="stylesheet" href="./style.css">
@@ -142,8 +143,58 @@
         history.replaceState(null, '', url.href);
       }
 
+      // 홈 화면 저장 이름을 '가게이름 N번'으로 맞춤. ticketId가 없으면 기본값으로 되돌림
+      // - 안드로이드: 번호표별 manifest를 만들어 끼움 (시작 주소가 달라 번호표마다 별개의 앱이 됨)
+      // - iPhone: 페이지 제목과 apple-mobile-web-app-title 사용
+      const DEFAULT_TITLE = document.title;
+      const DEFAULT_APP_NAME = 'Qding 대기';
+      let appliedAppName = null;
+
+      function applyAppName(ticketId, appName) {
+        if (appName === appliedAppName) return; // 폴링마다 다시 바꾸지 않음
+        appliedAppName = appName;
+
+        const manifestLink = el('manifest-link');
+        if (!ticketId || !appName) {
+          document.title = DEFAULT_TITLE;
+          el('apple-title').content = DEFAULT_APP_NAME;
+          manifestLink.href = './manifest.json';
+          return;
+        }
+
+        document.title = appName;
+        el('apple-title').content = appName;
+
+        const startUrl = new URL('./wait.html', location.href);
+        startUrl.searchParams.set('store', storeId);
+        startUrl.searchParams.set('ticket', ticketId);
+        const manifest = {
+          id: startUrl.href,
+          name: appName,
+          short_name: appName,
+          description: appName + ' 대기표',
+          lang: 'ko',
+          start_url: startUrl.href,
+          scope: new URL('./', location.href).href,
+          display: 'standalone',
+          background_color: '#f5f6f8',
+          theme_color: '#03c75a',
+          icons: [
+            {
+              src: new URL('./icon.svg', location.href).href,
+              sizes: 'any',
+              type: 'image/svg+xml',
+              purpose: 'any maskable',
+            },
+          ],
+        };
+        manifestLink.href =
+          'data:application/manifest+json,' + encodeURIComponent(JSON.stringify(manifest));
+      }
+
       function showForm(text, isError = false) {
         syncUrl(null);
+        applyAppName(null, null);
         stopPolling();
         lastStatus = null;
         document.body.classList.remove('is-called', 'is-ended');
@@ -179,16 +230,20 @@
         }
 
         setMessage('');
-        render(status);
+        render(status, ticketId);
       }
 
-      function render(s) {
+      function render(s, ticketId) {
         const ended = s.is_expired || s.status === 'done' || s.status === 'canceled';
         const called = !ended && s.status === 'called';
 
         el('subtitle').textContent = '내 대기표';
         el('store-name').textContent = s.store_name || '';
         el('queue-number').textContent = s.queue_number;
+        applyAppName(
+          ticketId,
+          (s.store_name ? s.store_name + ' ' : '') + s.queue_number + '번',
+        );
 
         let statusText;
         let detailText = '';
