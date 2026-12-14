@@ -47,6 +47,10 @@
     return data;
   }
 
+  function isUuid(value) {
+    return Boolean(value) && UUID_PATTERN.test(value);
+  }
+
   // ?store=<id>를 읽고 기억. 없으면 마지막으로 쓴 가게 id 사용(홈 화면 앱 실행 대비)
   function getStoreId(rememberKey) {
     const fromUrl = new URLSearchParams(location.search).get('store');
@@ -115,6 +119,7 @@
     configured,
     errorMessage,
     rpcSingle,
+    isUuid,
     getStoreId,
     startPolling,
     formatTime,

@@ -21,6 +21,8 @@
     body.is-called .ticket { border: 3px solid var(--called); }
     body.is-called .ticket .status { color: var(--called); }
     body.is-ended .ticket .number { color: var(--muted); }
+    .save-box { margin-top: 20px; padding-top: 4px; border-top: 1px solid #e3e5e8; }
+    .save-box .hint, .delete-hint { line-height: 1.5; }
   </style>
 </head>
 <body>
@@ -48,6 +50,14 @@
       <p class="status" id="status-text"></p>
       <p class="detail" id="detail-text"></p>
       <p class="times" id="times-text"></p>
+
+      <!-- 번호표를 홈 화면에 저장 (이미 홈 화면 앱으로 열었으면 숨김) -->
+      <div class="save-box" id="save-box" hidden>
+        <button type="button" id="save-button">홈 화면에 번호표 저장</button>
+        <p class="hint" id="save-hint">홈 화면에 저장하면 앱처럼 바로 열어 내 순서를 확인할 수 있어요.<br>다 쓴 뒤에는 지워도 괜찮아요.</p>
+      </div>
+      <p class="hint delete-hint" id="delete-hint" hidden>다 쓴 번호표예요. 홈 화면의 아이콘을 길게 눌러 삭제해도 괜찮아요.</p>
+
       <button type="button" class="secondary" id="new-ticket-button" hidden>새로 접수하기</button>
     </section>
 
@@ -66,9 +76,29 @@
       const takeButton = el('take-button');
       const newTicketButton = el('new-ticket-button');
       const message = el('message');
+      const saveBox = el('save-box');
+      const saveHint = el('save-hint');
 
       let poller = null;
       let lastStatus = null;
+
+      // 홈 화면 앱으로 실행 중인지
+      const isStandalone =
+        window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+      const isIos =
+        /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+      // 안드로이드 크롬 등: 설치 창을 버튼으로 띄우기 위해 이벤트를 보관
+      let installPrompt = null;
+      window.addEventListener('beforeinstallprompt', (event) => {
+        event.preventDefault();
+        installPrompt = event;
+      });
+      window.addEventListener('appinstalled', () => {
+        installPrompt = null;
+        saveHint.textContent = '홈 화면에 저장했어요. 다 쓴 뒤에는 지워도 괜찮아요.';
+      });
 
       function setMessage(text, isError = false) {
         message.hidden = !text;
@@ -95,7 +125,25 @@
       // 가게별로 내 대기표 id 보관
       const ticketKey = 'qrwait_ticket_' + storeId;
 
+      // 주소에 ?ticket=이 있으면 그 대기표를 사용
+      // (iPhone 홈 화면 앱은 Safari와 저장 공간이 달라서, 저장한 주소로 대기표를 찾음)
+      const urlTicketId = new URLSearchParams(location.search).get('ticket');
+      if (Qding.isUuid(urlTicketId)) localStorage.setItem(ticketKey, urlTicketId);
+
+      // 현재 주소를 가게 + 내 대기표로 맞춤 (홈 화면에 이 주소로 저장되도록)
+      function syncUrl(ticketId) {
+        const url = new URL(location.href);
+        url.searchParams.set('store', storeId);
+        if (ticketId) {
+          url.searchParams.set('ticket', ticketId);
+        } else {
+          url.searchParams.delete('ticket');
+        }
+        history.replaceState(null, '', url.href);
+      }
+
       function showForm(text, isError = false) {
+        syncUrl(null);
         stopPolling();
         lastStatus = null;
         document.body.classList.remove('is-called', 'is-ended');
@@ -105,6 +153,7 @@
       }
 
       function showTicket(ticketId) {
+        syncUrl(ticketId);
         formView.hidden = true;
         ticketView.hidden = false;
         newTicketButton.hidden = true;
@@ -176,6 +225,10 @@
         }
         lastStatus = s.status;
 
+        // 진행 중인 번호표만 저장 버튼, 홈 화면 앱에서 끝난 번호표면 삭제 안내
+        saveBox.hidden = isStandalone || ended;
+        el('delete-hint').hidden = !(isStandalone && ended);
+
         // 끝난 대기표는 더 갱신할 필요 없음
         if (ended) {
           stopPolling();
@@ -201,6 +254,23 @@
         } finally {
           takeButton.disabled = false;
         }
+      });
+
+      el('save-button').addEventListener('click', async () => {
+        if (installPrompt) {
+          const prompt = installPrompt;
+          installPrompt = null; // 설치 창은 한 번만 띄울 수 있음
+          prompt.prompt();
+          const { outcome } = await prompt.userChoice;
+          if (outcome === 'accepted') {
+            saveHint.textContent = '홈 화면에 저장했어요. 다 쓴 뒤에는 지워도 괜찮아요.';
+          }
+          return;
+        }
+        // 설치 창을 띄울 수 없는 브라우저는 직접 추가하는 방법 안내
+        saveHint.textContent = isIos
+          ? '아래쪽 공유 버튼(□↑)을 누르고 "홈 화면에 추가"를 골라 주세요. 다 쓴 뒤에는 지워도 괜찮아요.'
+          : '브라우저 메뉴(⋮)에서 "홈 화면에 추가" 또는 "앱 설치"를 골라 주세요. 다 쓴 뒤에는 지워도 괜찮아요.';
       });
 
       newTicketButton.addEventListener('click', () => {
