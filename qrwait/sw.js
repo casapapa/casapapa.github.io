@@ -1,11 +1,11 @@
 // Qding PWA 서비스워커
 // - 같은 출처의 정적 파일만 캐시 (네트워크 우선 → 실패 시 캐시)
 // - Supabase API·CDN 요청은 건드리지 않음 (대기 정보는 항상 최신이어야 함)
+// - admin/ 관리자 페이지는 PWA가 아니므로 캐시하지 않음
 // 정적 파일을 바꾸면 CACHE_NAME 버전을 올린다.
-const CACHE_NAME = 'qrwait-pwa-v1';
+const CACHE_NAME = 'qrwait-pwa-v3';
 const APP_SHELL = [
   './wait.html',
-  './display.html',
   './style.css',
   './common.js',
   './config.js',
@@ -37,6 +37,7 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.includes('/admin/')) return;
 
   event.respondWith(
     fetch(request)

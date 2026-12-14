@@ -1,11 +1,11 @@
 /* Qding PWA 공통 스타일 (스마트폰 세로 기준) */
 :root {
-  --primary: #3f51b5;
+  --primary: #03c75a;
   --on-primary: #fff;
-  --bg: #f5f6fb;
+  --bg: #f5f6f8;
   --card: #fff;
-  --text: #1c1b1f;
-  --muted: #6b6b76;
+  --text: #222222;
+  --muted: #767678;
   --error: #c62828;
   --called: #ff9800;
   --radius: 16px;
@@ -64,7 +64,7 @@ input, textarea {
   font: inherit;
   font-size: 16px; /* iOS 확대 방지 */
   padding: 12px;
-  border: 1px solid #d0d0d8;
+  border: 1px solid #e3e5e8;
   border-radius: 10px;
   background: #fff;
 }
@@ -97,7 +97,7 @@ button.secondary {
   margin: 16px 0 0;
   padding: 12px;
   border-radius: 10px;
-  background: #eef0fb;
+  background: #e6f9ee;
   text-align: center;
 }
 

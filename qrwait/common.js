@@ -1,5 +1,5 @@
 // Qding PWA 공통: Supabase 클라이언트, RPC 호출, 에러 문구, 폴링, 서비스워커
-// 규칙: 테이블 직접 접근 금지, RPC만 사용
+// 규칙: 손님 페이지는 테이블 직접 접근 금지, RPC만 사용 (admin/은 로그인 후 RLS 범위 내 조회 허용)
 (function () {
   const POLL_INTERVAL_MS = 5000;
   const UUID_PATTERN =
