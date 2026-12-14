@@ -38,7 +38,7 @@
       margin: 0 0 32px;
     }
     .board .waiting { font-size: clamp(24px, 4vw, 48px); font-weight: 700; margin: 0; }
-    .board .waiting strong { color: #90caf9; }
+    .board .waiting strong { color: #03c75a; }
     .board .status-line { font-size: 14px; color: #ef9a9a; min-height: 1.4em; margin-top: 24px; }
     .logout {
       position: fixed;
@@ -51,6 +51,19 @@
       background: rgba(255, 255, 255, 0.1);
       color: #fff;
     }
+    /* 호출 안내 소리 켜기/끄기 (왼쪽 위) */
+    .sound-toggle {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      width: auto;
+      margin: 0;
+      padding: 8px 14px;
+      font-size: 14px;
+      background: var(--primary);
+      color: #fff;
+    }
+    .sound-toggle.is-on { background: rgba(255, 255, 255, 0.1); }
   </style>
 </head>
 <body>
@@ -72,6 +85,7 @@
 
   <!-- 대기 현황판 -->
   <main class="board" id="board-view" hidden>
+    <button type="button" class="sound-toggle" id="sound-button">소리 켜기</button>
     <button type="button" class="logout" id="logout-button">로그아웃</button>
     <p class="label">호출 번호</p>
     <p class="latest" id="latest-number">-</p>
@@ -102,6 +116,14 @@
       let poller = null;
       let wakeLock = null;
 
+      // 호출 안내 소리 (벨 + "N번 고객님")
+      const MAX_ANNOUNCE = 3; // 한 번에 새로 호출된 번호가 많아도 최대 이만큼만 읽음
+      const soundButton = el('sound-button');
+      let soundOn = false;
+      let audioCtx = null;
+      let lastNumbers = null; // 직전 조회의 호출 번호 (null이면 첫 조회라 안내하지 않음)
+      let announcing = Promise.resolve(); // 안내를 차례대로 재생하기 위한 대기열
+
       function showError(text) {
         el('error-message').textContent = text;
         el('error-view').hidden = false;
@@ -129,6 +151,8 @@
       function showLogin() {
         if (poller) poller.stop();
         poller = null;
+        setSound(false);
+        lastNumbers = null;
         releaseWakeLock();
         document.body.classList.remove('board-mode');
         boardView.hidden = true;
@@ -171,7 +195,108 @@
         );
 
         el('waiting-count').textContent = (data && data.waiting_count) || 0;
+
+        const fresh = findNewCalls(numbers);
+        lastNumbers = numbers;
+        if (soundOn) fresh.forEach(announce);
       }
+
+      // 새로 호출된 번호 찾기
+      // 목록은 최신 호출 순이라, 새 호출은 앞쪽에 생김. 직전 목록에 있던 번호를 만나기 전까지가 새 호출.
+      // (완료 처리로 목록이 밀려 예전 번호가 뒤에 나타나도 다시 읽지 않음)
+      function findNewCalls(numbers) {
+        if (lastNumbers === null) return [];
+        const fresh = [];
+        for (const number of numbers) {
+          if (lastNumbers.includes(number)) break;
+          fresh.push(number);
+        }
+        return fresh.slice(0, MAX_ANNOUNCE).reverse(); // 먼저 호출된 번호부터
+      }
+
+      // "딩-동" 벨 (소리 파일 없이 Web Audio로 생성)
+      function playBell() {
+        return new Promise((resolve) => {
+          if (!audioCtx) {
+            resolve();
+            return;
+          }
+          const start = audioCtx.currentTime;
+          [[880, 0], [659.25, 0.45]].forEach(([frequency, offset]) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = frequency;
+            gain.gain.setValueAtTime(0.0001, start + offset);
+            gain.gain.exponentialRampToValueAtTime(0.5, start + offset + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + offset + 1.2);
+            osc.connect(gain).connect(audioCtx.destination);
+            osc.start(start + offset);
+            osc.stop(start + offset + 1.25);
+          });
+          setTimeout(resolve, 1500);
+        });
+      }
+
+      // 한국어 음성 읽기. 끝나면 resolve
+      function speak(text) {
+        return new Promise((resolve) => {
+          if (!('speechSynthesis' in window)) {
+            resolve();
+            return;
+          }
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.lang = 'ko-KR';
+          utterance.rate = 0.9;
+          const koreanVoice = speechSynthesis
+            .getVoices()
+            .find((voice) => (voice.lang || '').toLowerCase().startsWith('ko'));
+          if (koreanVoice) utterance.voice = koreanVoice;
+
+          let timer = null;
+          const done = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+          timer = setTimeout(done, 8000); // end 이벤트가 오지 않는 브라우저 대비
+          utterance.onend = done;
+          utterance.onerror = done;
+          speechSynthesis.speak(utterance);
+        });
+      }
+
+      function announce(number) {
+        announcing = announcing.then(async () => {
+          if (!soundOn) return;
+          await playBell();
+          if (!soundOn) return;
+          await speak(number + '번 고객님');
+        });
+      }
+
+      function setSound(on) {
+        soundOn = on;
+        soundButton.textContent = on ? '소리 끄기' : '소리 켜기';
+        soundButton.classList.toggle('is-on', on);
+        if (!on && 'speechSynthesis' in window) speechSynthesis.cancel();
+      }
+
+      // 브라우저는 사용자가 누른 뒤에만 소리를 허용하므로, 페이지를 열 때마다 한 번 눌러야 함
+      soundButton.addEventListener('click', async () => {
+        if (soundOn) {
+          setSound(false);
+          return;
+        }
+        // 음성 엔진 깨우기 (iPhone 등은 누른 순간에 한 번 말해야 이후에도 재생됨)
+        if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance(''));
+        if (!audioCtx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) audioCtx = new AudioContextClass();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') await audioCtx.resume();
+        setSound(true);
+        announcing = announcing.then(playBell); // 켜졌는지 확인용 벨
+      });
 
       // 현황판 화면이 꺼지지 않도록 (지원 브라우저만)
       async function requestWakeLock() {
