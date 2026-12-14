@@ -213,6 +213,11 @@
         poller = Qding.startPolling(() => loadStatus(ticketId));
       }
 
+      // 오늘 날짜(한국 시간, YYYY-MM-DD). DB의 wait_date 기준과 같음
+      function todayKst() {
+        return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+      }
+
       async function loadStatus(ticketId) {
         let status;
         try {
@@ -226,6 +231,17 @@
         if (!status) {
           localStorage.removeItem(ticketKey);
           showForm('대기표를 찾을 수 없어요. 다시 접수해 주세요.');
+          return;
+        }
+
+        // 지난 영업일 대기표: 번호가 이미 리셋됐으므로 정리하고 새로 접수하게 함
+        if (status.wait_date !== todayKst()) {
+          localStorage.removeItem(ticketKey);
+          showForm(
+            isStandalone
+              ? '지난 대기표는 정리했어요. 다 쓴 번호표 아이콘은 삭제해도 괜찮아요.'
+              : '지난 대기표는 정리했어요. 새로 접수해 주세요.',
+          );
           return;
         }
 

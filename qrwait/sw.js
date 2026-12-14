@@ -3,7 +3,7 @@
 // - Supabase API·CDN 요청은 건드리지 않음 (대기 정보는 항상 최신이어야 함)
 // - admin/ 관리자 페이지는 PWA가 아니므로 캐시하지 않음
 // 정적 파일을 바꾸면 CACHE_NAME 버전을 올린다.
-const CACHE_NAME = 'qrwait-pwa-v5';
+const CACHE_NAME = 'qrwait-pwa-v6';
 const APP_SHELL = [
   './wait.html',
   './style.css',
